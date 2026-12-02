@@ -6,6 +6,9 @@
 #include <string>
 #include <iomanip>
 #include <cstdlib>
+#include <windows.h>
+#include <mmsystem.h>
+// Code::Blocks / MinGW: add the library named winmm in Linker Settings.
 
 using namespace std;
 
@@ -35,6 +38,10 @@ Point bestSpot = {0,0};
 bool showHeatmap = true, showShadows = true, showProposed = true;
 bool topView = false, autoRotate = false, showGrid = true;
 bool draggingTime = false;
+
+// Moving street car and engine audio
+float carZ = -22.0f;
+float carSpeed = 0.045f;
 string statusMessage = "Ready - select a tool or adjust simulation time";
 
 void setColor(float r,float g,float b){ glColor3f(r,g,b); }
@@ -234,6 +241,76 @@ void drawTree(const Tree& t){
     glPushMatrix();glTranslatef(0,t.height,0);glutSolidSphere(t.radius,22,18);glPopMatrix();
     glPopMatrix();
 }
+
+void drawCarWheel(float x, float y, float z) {
+    glPushMatrix();
+    glTranslatef(x, y, z);
+    glColor3f(.055f, .06f, .07f);
+    glutSolidSphere(.28, 16, 12);
+    glPopMatrix();
+}
+
+void drawCar() {
+    glPushMatrix();
+    glTranslatef(0, 0, carZ);
+
+    // Main red car body
+    drawBox(-.72f, .22f, -1.35f, .72f, .78f, 1.35f,
+            .72f, .12f, .10f);
+
+    // Upper cabin and roof
+    drawBox(-.53f, .76f, -.62f, .53f, 1.30f, .68f,
+            .78f, .16f, .13f);
+
+    // Front and rear windshields / side windows
+    drawBox(-.49f, .83f, .685f, .49f, 1.20f, .715f,
+            .12f, .28f, .36f);
+    drawBox(-.49f, .83f, -.655f, .49f, 1.20f, -.625f,
+            .12f, .28f, .36f);
+    drawBox(-.555f, .84f, -.52f, -.535f, 1.18f, .53f,
+            .10f, .25f, .33f);
+    drawBox(.535f, .84f, -.52f, .555f, 1.18f, .53f,
+            .10f, .25f, .33f);
+
+    // Wheels
+    drawCarWheel(-.76f, .30f, -.88f);
+    drawCarWheel(.76f, .30f, -.88f);
+    drawCarWheel(-.76f, .30f, .88f);
+    drawCarWheel(.76f, .30f, .88f);
+
+    // Headlights at the front (+Z direction)
+    glColor3f(1.0f, .98f, .68f);
+    glPushMatrix(); glTranslatef(-.48f, .57f, 1.36f);
+    glutSolidSphere(.15, 16, 12); glPopMatrix();
+    glPushMatrix(); glTranslatef(.48f, .57f, 1.36f);
+    glutSolidSphere(.15, 16, 12); glPopMatrix();
+
+    // Soft light beams projected onto the road in front of the car.
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    glColor4f(1.0f, .92f, .48f, .20f);
+    glBegin(GL_TRIANGLES);
+    glVertex3f(-.48f, .10f, 1.42f);
+    glVertex3f(-1.15f, .10f, 6.8f);
+    glVertex3f(.05f, .10f, 6.8f);
+    glVertex3f(.48f, .10f, 1.42f);
+    glVertex3f(-.05f, .10f, 6.8f);
+    glVertex3f(1.15f, .10f, 6.8f);
+    glEnd();
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+
+    // Rear lights
+    glColor3f(.9f, .025f, .02f);
+    glPushMatrix(); glTranslatef(-.48f, .55f, -1.36f);
+    glutSolidSphere(.10, 12, 10); glPopMatrix();
+    glPushMatrix(); glTranslatef(.48f, .55f, -1.36f);
+    glutSolidSphere(.10, 12, 10); glPopMatrix();
+
+    glPopMatrix();
+}
+
 void drawSun(){
     glPushMatrix();glTranslatef(sunX,sunY,sunZ);glColor3f(1,.78f,.12f);
     glutSolidSphere(.85,22,18);glPopMatrix();
@@ -301,6 +378,7 @@ void drawUI(){
     button(20,winH-499,128,28,"PLANT TREE");
     button(160,winH-499,130,28,"REMOVE LAST");
     panelText(20,winH-526,"Cursor: W A S D  |  Enter = plant",.68f,.76f,.80f);
+    panelText(20,winH-543,"Press N = car horn",.68f,.76f,.80f);
     panelText(20,winH-551,"[ ] radius   , . height",.68f,.76f,.80f);
     stringstream rr;rr<<"Canopy radius: "<<fixed<<setprecision(1)<<selectedTreeRadius<<" m";
     panelText(20,winH-568,rr.str(),.80f,.88f,.90f);
@@ -343,7 +421,7 @@ void renderScene(){
     drawGround();drawRoad();drawFootpaths();
     drawShadows();drawHeatmap();drawBuildings();
     for(size_t i=0;i<trees.size();++i)if(!trees[i].proposed||showProposed)drawTree(trees[i]);
-    drawSun();drawCursor();
+    drawSun();drawCar();drawCursor();
 }
 
 float evaluateWithCandidate(float x,float z){
@@ -408,6 +486,12 @@ void keyboard(unsigned char key,int,int){
         case 13:addTree(cursorX,cursorZ);break;
         case 8:case 127:removeLast();break;
         case 'h':case 'H':showHeatmap=!showHeatmap;break;
+        case 'n':case 'N':
+            // A short two-tone horn; the looping engine sound continues.
+            Beep(900, 180);
+            Beep(650, 220);
+            statusMessage="Car horn sounded.";
+            break;
         case 'g':case 'G':showGrid=!showGrid;break;
         case 't':case 'T':topView=!topView;break;
         case 'b':case 'B':baselinePct=shadePct;statusMessage="Baseline saved.";break;
@@ -465,6 +549,11 @@ void motion(int x,int){
 }
 void idle(){
     if(autoRotate){cameraAngle+=.12f;if(cameraAngle>360)cameraAngle-=360;}
+
+    // Move the car forward along the road and loop back at the end.
+    carZ += carSpeed;
+    if(carZ > 23.0f) carZ = -23.0f;
+
     glutPostRedisplay();
 }
 
@@ -474,6 +563,9 @@ int main(int argc,char** argv){
     glutInitWindowSize(winW,winH);
     glutInitWindowPosition(60,35);
     glutCreateWindow("SHADOW LAB | Urban Shade Planning Studio");
+
+    // Play the supplied engine sound continuously in the background.
+    PlaySoundA("engine.wav", NULL, SND_FILENAME | SND_LOOP | SND_ASYNC);
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
     glShadeModel(GL_SMOOTH);
