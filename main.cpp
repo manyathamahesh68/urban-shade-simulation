@@ -42,6 +42,7 @@ bool draggingTime = false;
 // Moving street car and engine audio
 float carZ = -22.0f;
 float carSpeed = 0.045f;
+bool carMoving = true; // P toggles car movement and engine sound together.
 string statusMessage = "Ready - select a tool or adjust simulation time";
 
 void setColor(float r,float g,float b){ glColor3f(r,g,b); }
@@ -378,12 +379,12 @@ void drawUI(){
     button(20,winH-499,128,28,"PLANT TREE");
     button(160,winH-499,130,28,"REMOVE LAST");
     panelText(20,winH-526,"Cursor: W A S D  |  Enter = plant",.68f,.76f,.80f);
-    panelText(20,winH-543,"Press N = car horn",.68f,.76f,.80f);
-    panelText(20,winH-551,"[ ] radius   , . height",.68f,.76f,.80f);
+    panelText(20,winH-543,"P = pause/resume car  |  N = horn",.68f,.76f,.80f);
+    panelText(20,winH-560,"[ ] radius   , . height",.68f,.76f,.80f);
     stringstream rr;rr<<"Canopy radius: "<<fixed<<setprecision(1)<<selectedTreeRadius<<" m";
-    panelText(20,winH-568,rr.str(),.80f,.88f,.90f);
+    panelText(20,winH-577,rr.str(),.80f,.88f,.90f);
     stringstream hh;hh<<"Canopy height: "<<fixed<<setprecision(1)<<selectedTreeHeight<<" m";
-    panelText(20,winH-585,hh.str(),.80f,.88f,.90f);
+    panelText(20,winH-594,hh.str(),.80f,.88f,.90f);
     panelText(20,winH-615,"OPTIMIZATION",.48f,.82f,.84f);
     button(20,winH-652,270,29,"FIND BEST TREE LOCATIONS");
     stringstream gain;gain<<"Best tested gain: +"<<fixed<<setprecision(1)<<bestGain<<"%";
@@ -486,8 +487,18 @@ void keyboard(unsigned char key,int,int){
         case 13:addTree(cursorX,cursorZ);break;
         case 8:case 127:removeLast();break;
         case 'h':case 'H':showHeatmap=!showHeatmap;break;
+        case 'p':case 'P':
+            carMoving = !carMoving;
+            if(carMoving){
+                PlaySoundA("engine.wav", NULL, SND_FILENAME | SND_LOOP | SND_ASYNC);
+                statusMessage = "Car moving. Press P to stop.";
+            }else{
+                PlaySoundA(NULL, NULL, 0); // Stop engine audio when the car stops.
+                statusMessage = "Car stopped and engine sound off. Press P to start.";
+            }
+            break;
         case 'n':case 'N':
-            // A short two-tone horn; the looping engine sound continues.
+            // A short two-tone horn.
             Beep(900, 180);
             Beep(650, 220);
             statusMessage="Car horn sounded.";
@@ -550,9 +561,11 @@ void motion(int x,int){
 void idle(){
     if(autoRotate){cameraAngle+=.12f;if(cameraAngle>360)cameraAngle-=360;}
 
-    // Move the car forward along the road and loop back at the end.
-    carZ += carSpeed;
-    if(carZ > 23.0f) carZ = -23.0f;
+    // Move the car only when it is not paused.
+    if(carMoving){
+        carZ += carSpeed;
+        if(carZ > 23.0f) carZ = -23.0f;
+    }
 
     glutPostRedisplay();
 }
@@ -564,7 +577,7 @@ int main(int argc,char** argv){
     glutInitWindowPosition(60,35);
     glutCreateWindow("SHADOW LAB | Urban Shade Planning Studio");
 
-    // Play the supplied engine sound continuously in the background.
+    // Start the car engine loop. Press P to stop/restart both car and sound.
     PlaySoundA("engine.wav", NULL, SND_FILENAME | SND_LOOP | SND_ASYNC);
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
